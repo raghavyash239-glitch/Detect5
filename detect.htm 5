@@ -1,0 +1,153 @@
+ <!DOCTYPE html>
+<html lang="hi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>HackerAI - Real Tactical Scanner</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&display=swap');
+        body { background-color: #000; color: #0f0; font-family: 'Share Tech Mono', monospace; }
+        
+        /* Radar Animation */
+        .radar {
+            width: 200px; height: 200px;
+            border: 2px solid #050; border-radius: 50%;
+            position: relative; margin: 20px auto;
+            background: radial-gradient(circle, #001100 0%, #000 100%);
+        }
+        .sweep {
+            position: absolute; width: 50%; height: 50%;
+            top: 0; right: 50%;
+            background: linear-gradient(0deg, rgba(0,255,0,0.3) 0%, transparent 100%);
+            transform-origin: bottom right;
+            animation: sweep 3s linear infinite;
+        }
+        @keyframes sweep { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+        
+        /* Compass Needle */
+        #needle {
+            width: 2px; height: 80px; background: red;
+            position: absolute; top: 10px; left: 50%;
+            transform-origin: bottom; transition: 0.1s;
+        }
+    </style>
+</head>
+<body class="p-4">
+
+    <div class="max-w-md mx-auto border-2 border-green-600 p-4 bg-black shadow-lg">
+        <h1 class="text-center text-xl font-bold border-b border-green-900 pb-2 mb-4">TACTICAL SCANNER V4</h1>
+
+        <!-- Radar Display -->
+        <div class="radar">
+            <div class="sweep"></div>
+            <div id="needle"></div>
+            <div class="absolute top-0 left-1/2 -translate-x-1/2 text-[10px] text-white">N</div>
+        </div>
+
+        <!-- Real-Time Data -->
+        <div class="grid grid-cols-2 gap-2 mt-4 text-xs">
+            <div class="p-2 border border-green-900 bg-green-900/10">
+                <p class="text-green-500">NETWORK TYPE</p>
+                <p id="net-type" class="text-white font-bold">SCANNING...</p>
+            </div>
+            <div class="p-2 border border-green-900 bg-green-900/10">
+                <p class="text-green-500">LATENCY (RTT)</p>
+                <p id="rtt" class="text-white font-bold">-- ms</p>
+            </div>
+            <div class="p-2 border border-green-900 bg-green-900/10 col-span-2">
+                <p class="text-green-500">LOCATION (GPS)</p>
+                <p id="location" class="text-white font-bold">WAITING FOR PERMISSION...</p>
+            </div>
+            <div class="p-2 border border-green-900 bg-green-900/10 col-span-2">
+                <p class="text-green-500">ISP / PROVIDER</p>
+                <p id="isp" class="text-blue-400 font-bold font-mono">DETECTING...</p>
+            </div>
+        </div>
+
+        <!-- Action Button -->
+        <button onclick="initiateScan()" class="w-full mt-6 bg-green-700 text-black font-bold py-3 hover:bg-green-500 transition uppercase shadow-[0_0_15px_rgba(0,255,0,0.4)]">
+            Start Real-Time Detection
+        </button>
+
+        <!-- System Log -->
+        <div id="log" class="mt-4 text-[9px] h-12 overflow-hidden opacity-50 italic">
+            > System Ready. Awaiting User Action...
+        </div>
+    </div>
+
+    <script>
+        const log = (m) => {
+            const el = document.getElementById('log');
+            el.innerHTML = `> ${m}<br>` + el.innerHTML;
+        };
+
+        async function initiateScan() {
+            log("Accessing hardware sensors...");
+
+            // 1. Compass Access
+            if (window.DeviceOrientationEvent) {
+                if (typeof DeviceOrientationEvent.requestPermission === 'function') {
+                    // For iOS
+                    DeviceOrientationEvent.requestPermission().then(res => {
+                        if(res == 'granted') window.addEventListener('deviceorientation', updateCompass);
+                    });
+                } else {
+                    // For Android
+                    window.addEventListener('deviceorientation', updateCompass);
+                }
+            }
+
+            // 2. Real GPS Location
+            if (navigator.geolocation) {
+                navigator.geolocation.watchPosition(pos => {
+                    const lat = pos.coords.latitude.toFixed(5);
+                    const lon = pos.coords.longitude.toFixed(5);
+                    document.getElementById('location').innerText = `${lat}, ${lon}`;
+                    log(`GPS Updated: Accuracy ${pos.coords.accuracy.toFixed(0)}m`);
+                }, (err) => {
+                    log("GPS Error: Please enable location!");
+                    alert("Please turn on GPS/Location and Allow access.");
+                }, { enableHighAccuracy: true });
+            }
+
+            // 3. Network & ISP
+            detectNetwork();
+            fetchISP();
+        }
+
+        function updateCompass(e) {
+            let heading = e.webkitCompassHeading || (360 - e.alpha);
+            if(heading) {
+                document.getElementById('needle').style.transform = `rotate(${heading}deg)`;
+            }
+        }
+
+        async function fetchISP() {
+            try {
+                const res = await fetch('https://ipapi.co/json/');
+                const data = await res.json();
+                document.getElementById('isp').innerText = `${data.org} (${data.city})`;
+                log(`Connected to: ${data.org}`);
+            } catch(e) {
+                document.getElementById('isp').innerText = "CONNECTION FAILED";
+            }
+        }
+
+        function detectNetwork() {
+            if (navigator.connection) {
+                const conn = navigator.connection;
+                const update = () => {
+                    let type = conn.effectiveType.toUpperCase();
+                    // Custom Logic for 5G detection based on speed
+                    if (conn.downlink > 20) type = "5G / HIGH-SPEED";
+                    document.getElementById('net-type').innerText = type;
+                    document.getElementById('rtt').innerText = conn.rtt + " ms";
+                };
+                conn.onchange = update;
+                update();
+            }
+        }
+    </script>
+</body>
+</html>
